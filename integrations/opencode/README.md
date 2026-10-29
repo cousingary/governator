@@ -39,15 +39,16 @@ repeat (3 allows after it). A config that is JSONC rather than plain JSON cannot
 be merged: read-only runs replace it for the duration, write runs leave it
 alone and so run WITHOUT plugin isolation.
 
-**STILL OPEN (needs one real model run):** the `opencode-json` transcript
-parsers (`internal/runtime/runtime.go`, `internal/attest/attest.go`,
-`sol3_transcript_conformance.go`) were written for V1's event shape and expect a
-final `{"type":"result"}`. The only V2 `run --format json` event seen so far is
-`{"type":"error","timestamp":..,"sessionID":..,"error":{"type","message",..}}`
-(captured 2026-10-29 on a free-tier limit). The tool-call and completion events
-of a successful V2 run have not been captured, so tool auditing and the
-completion check are unverified on V2 until they are. Everything below is the V1
-(1.18.7) record.
+**Transcript format on V2 (captured live 2026-10-29, fixture
+`internal/runtime/testdata/opencode_v2_run.jsonl`):** `run --format json` emits
+`step_start`, `tool_use` (`part.tool` is `shell`, not `bash`; the command is
+`part.state.input.command`; a permission-denied call has `state.status: "error"`
+and `executed: false`), `step_finish` (`part.cost`, `part.tokens`) and `text`.
+It emits **no final `result` line**, so the `opencode-json` parsers treat a
+finished `text` part (`part.time.end` set) as the completion marker; a stream
+cut off before it is still reported as `transcript-completion-missing`.
+Verified against one two-tool run only; a V2 run that ends on an error or an
+empty reply has not been captured. Everything below is the V1 (1.18.7) record.
 
 **Live status (2026-07-28): the gate WORKS on opencode 1.18.7 via
 `tool.execute.before`. Keep `permission` at `"allow"`/`"allow"`.**
