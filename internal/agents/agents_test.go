@@ -2,6 +2,8 @@ package agents
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -149,9 +151,15 @@ func TestOpenCodeAndPiProjectReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"run", "--pure", "--format", "json", "--dir", "/w"} {
+	for _, want := range []string{"run", "--standalone", "--format", "json"} {
 		if !contains(openFlags, want) {
 			t.Fatalf("opencode flags missing %q: %v", want, openFlags)
+		}
+	}
+	// OpenCode 2 rejects these; isolation and cwd come from the scoped config and the executor.
+	for _, banned := range []string{"--pure", "--dir"} {
+		if contains(openFlags, banned) {
+			t.Fatalf("opencode flags must not include %q (V1 only): %v", banned, openFlags)
 		}
 	}
 	piFlags, err := Pi{}.project(spec)
@@ -182,7 +190,7 @@ func TestAdaptersRunFakeBackend(t *testing.T) {
 		{"claude", "GOV_CLAUDE_BIN", Claude{}, SandboxWorkspaceWrite, []string{"acceptEdits", "--add-dir"}},
 		{"codex", "GOV_CODEX_BIN", Codex{}, SandboxWorkspaceWrite, []string{"workspace-write", "on-request"}},
 		{"glm", "GOV_GLM_BIN", GLM{}, SandboxWorkspaceWrite, []string{"acceptEdits", "--add-dir", "--safe-mode", "--no-session-persistence"}},
-		{"opencode", "GOV_OPENCODE_BIN", OpenCode{}, SandboxReadOnly, []string{"--pure", "--format", "--dir", `"edit": "deny"`}},
+		{"opencode", "GOV_OPENCODE_BIN", OpenCode{}, SandboxReadOnly, []string{"--standalone", "--format", `"plugins"`, `"-*"`, `"opencode.*"`, `"resource": "*"`, `"effect": "deny"`}},
 		{"pi", "GOV_PI_BIN", Pi{}, SandboxReadOnly, []string{"--no-session", "--no-extensions", "--no-skills", "read,grep,find,ls"}},
 	}
 	for _, tc := range tests {
@@ -258,4 +266,65 @@ func contains(slice []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestOpenCodeScopedConfigMergesAndRestores(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "opencode.json")
+	orig := `{"model":"x/y","plugins":["./mine"],"permission":{"edit":"allow"}}`
+	if err := os.WriteFile(path, []byte(orig), 0644); err != nil {
+		t.Fatal(err)
+	}
+	restore, err := withScopedConfig(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	data, _ := os.ReadFile(path)
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("scoped config not JSON: %v\n%s", err, data)
+	}
+	if got["model"] != "x/y" {
+		t.Fatalf("unrelated project setting lost: %v", got)
+	}
+	plugins := fmt.Sprint(got["plugins"])
+	if plugins != "[./mine -* opencode.*]" {
+		t.Fatalf("plugin isolation must come after existing entries, got %s", plugins)
+	}
+	if _, ok := got["permission"]; ok {
+		t.Fatalf("V1 permission key must be dropped in read-only mode: %v", got)
+	}
+	if rules, _ := got["permissions"].([]any); len(rules) < 2 || fmt.Sprint(rules[0]) != "map[action:* effect:deny resource:*]" {
+		t.Fatalf("read-only rules must start with a deny-all: %v", got["permissions"])
+	}
+	restore()
+	if back, _ := os.ReadFile(path); string(back) != orig {
+		t.Fatalf("original config not restored: %s", back)
+	}
+}
+
+func TestOpenCodeScopedConfigWriteRunKeepsPermissionsAndSkipsJSONC(t *testing.T) {
+	dir := t.TempDir()
+	restore, err := withScopedConfig(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "opencode.json"))
+	if strings.Contains(string(data), `"permissions"`) || !strings.Contains(string(data), `"-*"`) {
+		t.Fatalf("write run: want plugin isolation only, got %s", data)
+	}
+	restore()
+	if _, err := os.Stat(filepath.Join(dir, "opencode.json")); !os.IsNotExist(err) {
+		t.Fatalf("config not removed after write run: %v", err)
+	}
+
+	jsonc := "// comment\n{\"model\":\"x/y\"}\n"
+	if err := os.WriteFile(filepath.Join(dir, "opencode.json"), []byte(jsonc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	restore, _ = withScopedConfig(dir, false)
+	restore()
+	if back, _ := os.ReadFile(filepath.Join(dir, "opencode.json")); string(back) != jsonc {
+		t.Fatalf("unparseable config must be left untouched in a write run: %s", back)
+	}
 }

@@ -20,9 +20,9 @@ All adapters receive the same abstract spec: work directory, sandbox mode, appro
 
 ## OpenCode
 
-- Command shape: `opencode run --pure --format json --dir WORKTREE PROMPT`.
-- OpenCode has no read-only CLI flag. Governator temporarily writes a worktree-scoped `opencode.json` denying edits and shell by default, with a small read-only command allowlist, then restores any prior file.
-- This is configuration-level enforcement, not kernel containment. `--pure` disables external plugins during hermetic contract runs.
+- Command shape (OpenCode 2): `opencode run --standalone --format json PROMPT` with the worktree as cwd. V2 has no `--pure` or `--dir`; plugin isolation is `plugins: ["-*", "opencode.*"]` in the scoped config. V1 was `opencode run --pure --format json --dir WORKTREE PROMPT`. Transcript parsing is unverified on V2 (see `integrations/opencode/README.md`).
+- OpenCode has no read-only CLI flag. Governator temporarily merges a worktree-scoped `opencode.json` over any existing one (plugins off; read-only runs also get a deny-by-default `permissions` list with a small read-only allowlist), then restores the prior file.
+- This is configuration-level enforcement, not kernel containment. The scoped plugin list disables external plugins during hermetic contract runs.
 - The example permission plugin can veto `permission.ask` events, but it cannot govern actions already configured as allow. The scoped permission configuration is the primary mechanism.
 - Override: `GOV_OPENCODE_BIN` or `backends.opencode.bin`.
 
