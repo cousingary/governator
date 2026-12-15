@@ -385,7 +385,20 @@ func TestV9Case27StructuredValidatorPathContainsOnlyDeclaredTools(t *testing.T) 
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	if len(names) != 1 || names[0] != "true" {
-		t.Fatalf("sealed validator dir %q contains %v -- expected exactly one entry named \"true\" for the declared tool", pathValue, names)
+	// Production names each sealed entry after the basename of the tool's
+	// CANONICAL path (identity.go sealedToolsForSpec), and enrollValidatorTool
+	// enrolls the canonical path. That basename is "true" on most hosts but
+	// "gnutrue" on Ubuntu 26.04 (/usr/bin/true -> gnutrue), so derive it.
+	truePath, perr := exec.LookPath("true")
+	if perr != nil {
+		t.Fatalf("locate true: %v", perr)
+	}
+	canonicalTrue, perr := filepath.EvalSymlinks(truePath)
+	if perr != nil {
+		t.Fatalf("canonicalize %q: %v", truePath, perr)
+	}
+	wantName := filepath.Base(canonicalTrue)
+	if len(names) != 1 || names[0] != wantName {
+		t.Fatalf("sealed validator dir %q contains %v -- expected exactly one entry named %q (canonical basename of the declared tool true)", pathValue, names, wantName)
 	}
 }
