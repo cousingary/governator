@@ -19,3 +19,6 @@ output/
 # once they're also excluded from tracking here.
 .tmp_debug_*
 .codegraph/
+
+# Nested third-party clone (DietrichGebert/ponytail), not part of this repo
+/ponytail/
