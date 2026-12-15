@@ -360,7 +360,7 @@ func TestV10Case40ReleaseSignedWithNonproductionUnknownKeyFailsRelease(t *testin
 
 	genKey := func(secOut, pubOut string) {
 		t.Helper()
-		cmd := exec.Command("minisign", "-G", "-W", "-s", secOut, "-p", pubOut)
+		cmd := exec.Command("minisign", minisignGenArgs("-W", "-s", secOut, "-p", pubOut)...)
 		cmd.Stdin = strings.NewReader("")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("minisign -G: %v\n%s", err, out)

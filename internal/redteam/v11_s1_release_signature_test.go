@@ -34,10 +34,23 @@ func s1PolicyScript(t *testing.T) string {
 	return filepath.Join(repoRootForBundleTests(t), "scripts", "release_policy.py")
 }
 
+// minisignGenArgs returns the `minisign -G` argument list for an Ed25519 key
+// pair. minisign >= 2.0.0 defaults -G to post-quantum SLH-DSA keys (a
+// different public-key packet than release_policy.py accepts) and needs -E;
+// 0.12 and earlier reject -E, so it is added only when `minisign -h` lists it.
+func minisignGenArgs(rest ...string) []string {
+	help, _ := exec.Command("minisign", "-h").CombinedOutput()
+	args := []string{"-G"}
+	if strings.Contains(string(help), "[-E]") {
+		args = append(args, "-E")
+	}
+	return append(args, rest...)
+}
+
 // s1GenKey generates an ephemeral, unencrypted minisign key pair.
 func s1GenKey(t *testing.T, secOut, pubOut string) {
 	t.Helper()
-	cmd := exec.Command("minisign", "-G", "-W", "-s", secOut, "-p", pubOut)
+	cmd := exec.Command("minisign", minisignGenArgs("-W", "-s", secOut, "-p", pubOut)...)
 	cmd.Stdin = strings.NewReader("")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("minisign -G: %v\n%s", err, out)
