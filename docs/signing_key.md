@@ -19,6 +19,10 @@ authoritative for all future rotations and revocations.
 minisign -G -W -s <secure, offline location>/governator-release.key -p governator-release.pub
 ```
 
+If `minisign -h` lists `-E`, add it: those versions (2.0 and later) otherwise
+generate post-quantum SLH-DSA keys, which `scripts/release_policy.py` does not
+accept. Older versions reject the flag.
+
 `-W` skips the interactive password prompt only when explicitly requested —
 prefer an encrypted secret key (omit `-W`) stored offline; `scripts/release.sh`
 reads an unencrypted key path via `GOV_RELEASE_MINISIGN_KEY` only in a
