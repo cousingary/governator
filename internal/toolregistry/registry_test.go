@@ -1,6 +1,7 @@
 package toolregistry
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -259,14 +260,50 @@ func copyExecutable(t *testing.T, src, dst string) {
 	}
 }
 
+// replacedMarker is appended to the "replacement" binary; the helper below
+// exits 1 when it finds it at the end of its own executable image.
+var replacedMarker = []byte("\nGOV-TOOLREGISTRY-TEST-REPLACED\n")
+
+// TestSealedLaunchHelper is not a test: when re-executed as the enrolled tool
+// (GOV_TOOLREGISTRY_SEALED_HELPER=1) it prints "verified", or exits 1 if the
+// executable it was launched from carries replacedMarker. The test binary is
+// used instead of /bin/echo and /bin/false because those are multi-call
+// coreutils links on Ubuntu 26.04+, which dispatch on argv[0] and cannot run
+// as a copy launched via /proc/self/fd/N.
+func TestSealedLaunchHelper(t *testing.T) {
+	if os.Getenv("GOV_TOOLREGISTRY_SEALED_HELPER") != "1" {
+		return
+	}
+	image, err := os.ReadFile("/proc/self/exe")
+	if err != nil || bytes.HasSuffix(image, replacedMarker) {
+		os.Exit(1)
+	}
+	os.Stdout.WriteString("verified\n")
+	os.Exit(0)
+}
+
 func TestResolvedHandleExecutesVerifiedObjectAfterPathReplacement(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("requires /proc/self/fd")
 	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := secureTempDir(t)
 	bin, replacement := filepath.Join(dir, "tool"), filepath.Join(dir, "replacement")
-	copyExecutable(t, "/bin/echo", bin)
-	copyExecutable(t, "/bin/false", replacement)
+	copyExecutable(t, self, bin)
+	copyExecutable(t, self, replacement)
+	rf, err := os.OpenFile(replacement, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rf.Write(replacedMarker); err != nil {
+		t.Fatal(err)
+	}
+	if err := rf.Close(); err != nil {
+		t.Fatal(err)
+	}
 	regFile := filepath.Join(secureTempDir(t), "tools.yaml")
 	t.Setenv("GOV_TOOLREGISTRY_FILE", regFile)
 	if _, err := Enroll("git", bin); err != nil {
@@ -284,10 +321,11 @@ func TestResolvedHandleExecutesVerifiedObjectAfterPathReplacement(t *testing.T) 
 	if err := os.Rename(replacement, bin); err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := h.Command(context.Background(), "verified")
+	cmd, err := h.Command(context.Background(), "-test.run=^TestSealedLaunchHelper$")
 	if err != nil {
 		t.Fatal(err)
 	}
+	cmd.Env = append(os.Environ(), "GOV_TOOLREGISTRY_SEALED_HELPER=1")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("sealed launch: %v", err)

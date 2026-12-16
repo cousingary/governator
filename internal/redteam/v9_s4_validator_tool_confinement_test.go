@@ -385,7 +385,9 @@ func TestV9Case27StructuredValidatorPathContainsOnlyDeclaredTools(t *testing.T) 
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
+	// The entry carries the declared name even where the canonical file differs
+	// (Ubuntu 26.04: /usr/bin/true -> gnutrue).
 	if len(names) != 1 || names[0] != "true" {
-		t.Fatalf("sealed validator dir %q contains %v -- expected exactly one entry named \"true\" for the declared tool", pathValue, names)
+		t.Fatalf("sealed validator dir %q contains %v -- expected exactly one entry named \"true\"", pathValue, names)
 	}
 }

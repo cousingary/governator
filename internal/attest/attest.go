@@ -561,11 +561,21 @@ func transcriptConforms(format, path string) bool {
 				completion = true
 			}
 		case agents.TranscriptOpenCode:
-			if typeName == "tool" || typeName == "result" || typeName == "message" || event["tool"] != nil || event["name"] != nil {
+			switch typeName {
+			case "tool", "result", "message", "step_start", "tool_use", "step_finish", "text":
+				recognized = true
+			}
+			if event["tool"] != nil || event["name"] != nil {
 				recognized = true
 			}
 			if typeName == "result" {
 				completion = true
+			}
+			// OpenCode 2 has no `result` line; a finished text part ends the run.
+			if part, _ := event["part"].(map[string]any); typeName == "text" {
+				if times, _ := part["time"].(map[string]any); times["end"] != nil {
+					completion = true
+				}
 			}
 		case agents.TranscriptPi:
 			if strings.HasPrefix(typeName, "tool_execution") || typeName == "result" || typeName == "done" || event["toolName"] != nil || event["tool_name"] != nil {

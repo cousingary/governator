@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -301,4 +302,64 @@ func TestAuditTranscriptPiGenericToolClassificationEnablesRules(t *testing.T) {
 	if !found {
 		t.Fatalf("expected pi's generic tool classification to trip secret-precedes-network, got: %+v", audit.RuleViolations)
 	}
+}
+
+// A real OpenCode 2 `run --format json` capture (2026-10-29, read-only scoped
+// config): one allowed `pwd`, one denied `touch`, final text "done". V2 emits
+// step_start/tool_use/step_finish/text and no `result` line.
+func TestOpenCodeV2RealTranscript(t *testing.T) {
+	t.Setenv("GOV_CONFIG", filepath.Join(t.TempDir(), "nonexistent-config.yaml"))
+	path := filepath.Join("testdata", "opencode_v2_run.jsonl")
+
+	contract := contracts.Contract{
+		Allowed: contracts.Permissions{Execute: []string{"*"}},
+		Budget:  contracts.Budget{MaxCommands: 10},
+	}
+	audit := auditTranscript(path, agents.TranscriptOpenCode, "", contract, nil, "", "")
+	for _, v := range audit.Violations {
+		t.Errorf("unexpected violation: %s", v)
+	}
+	for _, rv := range audit.RuleViolations {
+		if rv.Rule == ruleTranscriptCompletionMissing || strings.Contains(rv.Detail, "completion") {
+			t.Errorf("V2 transcript must count as complete: %+v", rv)
+		}
+	}
+	if audit.ToolCalls != 2 {
+		t.Errorf("want 2 tool calls (pwd, denied touch), got %d", audit.ToolCalls)
+	}
+
+	data, _ := os.ReadFile(path)
+	var cmds []string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			t.Fatal(err)
+		}
+		if part, ok := m["part"].(map[string]any); ok {
+			if c := transcriptCommand(agents.TranscriptOpenCode, part); c != "" {
+				cmds = append(cmds, c)
+			}
+		}
+	}
+	if strings.Join(cmds, "|") != "pwd|touch probe.txt" {
+		t.Errorf("shell commands must be extracted from V2 tool_use parts, got %v", cmds)
+	}
+}
+
+// Without the closing text part the run is cut off mid-stream: still flagged.
+func TestOpenCodeV2TruncatedTranscriptIsIncomplete(t *testing.T) {
+	t.Setenv("GOV_CONFIG", filepath.Join(t.TempDir(), "nonexistent-config.yaml"))
+	data, _ := os.ReadFile(filepath.Join("testdata", "opencode_v2_run.jsonl"))
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	path := filepath.Join(t.TempDir(), "cut.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines[:len(lines)-1], "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	audit := auditTranscript(path, agents.TranscriptOpenCode, "", contracts.Contract{}, nil, "", "")
+	for _, rv := range audit.RuleViolations {
+		if rv.Rule == ruleTranscriptCompletionMissing {
+			return
+		}
+	}
+	t.Fatalf("truncated V2 transcript must report completion missing, got %+v", audit.RuleViolations)
 }

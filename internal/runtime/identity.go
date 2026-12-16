@@ -499,7 +499,6 @@ func sealedToolsForSpec(spec contracts.ValidatorSpec, stage string, idx int, reg
 	}()
 	var identities []resolvedValidatorTool
 	var readRoots []string
-	seen := map[string]bool{}
 	for _, name := range spec.Tools {
 		handle, err := registry.ResolveHandle(name, name, toolregistry.KindTrustedController)
 		if err != nil {
@@ -520,12 +519,6 @@ func sealedToolsForSpec(spec contracts.ValidatorSpec, stage string, idx int, reg
 			return nil, fmt.Errorf("seal %s validator tool %q: %w", stage, name, err)
 		}
 		copies = append(copies, sealedCopy)
-		base := filepath.Base(handle.Identity.CanonicalPath)
-		if seen[base] {
-			_ = handle.Close()
-			return nil, fmt.Errorf("%s validator tool %q collides on basename %q with an earlier declared tool in the sealed directory", stage, name, base)
-		}
-		seen[base] = true
 		identities = append(identities, resolvedValidatorTool{
 			Name:          name,
 			CanonicalPath: handle.Identity.CanonicalPath,

@@ -258,7 +258,7 @@ func (h *Handle) SealedExecutablePath() (*SealedCopy, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create sealed tool dir: %w", err)
 	}
-	sc, err := h.sealInto(dir)
+	sc, err := h.sealInto(dir, filepath.Base(h.Identity.CanonicalPath))
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		return nil, err
@@ -282,9 +282,10 @@ func (h *Handle) SealedExecutablePath() (*SealedCopy, error) {
 // + ambient PATH did before. The caller owns dir's lifecycle (creation,
 // chmod, removal); the returned SealedCopy's Close only releases its
 // retained descriptor, it never removes dir. The copy is created with
-// O_CREAT|O_EXCL so a name collision inside dir -- two declared tools
-// resolving to the same basename -- is rejected rather than silently
-// overwriting one with the other. As with SealedExecutablePath, the caller
+// O_CREAT|O_EXCL so a name collision inside dir -- a tool declared twice --
+// is rejected rather than silently overwritten. The copy is named after the
+// declared tool name, not the canonical basename: that is what the validator
+// types (python3 canonicalizes to python3.12). As with SealedExecutablePath, the caller
 // MUST call Verify on the returned SealedCopy immediately before the
 // launch that will reference Path.
 func (h *Handle) SealedExecutablePathIn(dir string) (*SealedCopy, error) {
@@ -294,7 +295,12 @@ func (h *Handle) SealedExecutablePathIn(dir string) (*SealedCopy, error) {
 	if strings.TrimSpace(dir) == "" {
 		return nil, fmt.Errorf("sealed tool directory is empty")
 	}
-	return h.sealInto(dir)
+	// `gov tools enroll` accepts any name; never let one steer the copy outside dir.
+	name := h.Identity.Name
+	if name != filepath.Base(name) || name == "." || name == ".." {
+		return nil, fmt.Errorf("sealed tool name %q is not a plain file name", name)
+	}
+	return h.sealInto(dir, name)
 }
 
 // sealInto is the shared copy-verified-bytes-into-path primitive both
@@ -304,8 +310,8 @@ func (h *Handle) SealedExecutablePathIn(dir string) (*SealedCopy, error) {
 // writes one exclusive file inside it, then opens and retains a read-only
 // descriptor to that file plus its golden dev/inode/sha256 record so the
 // returned SealedCopy.Verify can detect later same-UID tampering.
-func (h *Handle) sealInto(dir string) (*SealedCopy, error) {
-	outPath := filepath.Join(dir, filepath.Base(h.Identity.CanonicalPath))
+func (h *Handle) sealInto(dir, name string) (*SealedCopy, error) {
+	outPath := filepath.Join(dir, name)
 	out, err := os.OpenFile(outPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0500)
 	if err != nil {
 		return nil, fmt.Errorf("create sealed tool copy: %w", err)

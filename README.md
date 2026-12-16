@@ -12,7 +12,7 @@ Most agent harnesses trust the backend's own sandbox and its own definition of s
 
 - **Unattended runs** — cron jobs, CI, overnight batch runs where a stray `rm`, an escaped sandbox, or a quietly edited protected file costs real money while you sleep.
 - **Multi-agent / panel runs** — compare backends side by side and pick the winner on recorded evidence (pass rate, cost, tokens), not vibes.
-- **Auditable changes** — every run writes to an append-only SQLite WAL ledger: what was scoped, what was enforced, what passed, what was quarantined. Never "trust me."
+- **Auditable changes** — every run writes to a SQLite WAL ledger (event tables are append-only; the `runs` row is updated as the run advances): what was scoped, what was enforced, what passed, what was quarantined. Never "trust me."
 
 | Without Governator | With Governator |
 |---|---|
@@ -60,7 +60,7 @@ Published release archives are built for three platforms, but "built" is not the
 |---|---|---|
 | `linux_amd64` | **Approving** | Built and acceptance-tested natively on this platform. |
 | `linux_arm64` | **Approving with evidence** | Native acceptance evidence is available from CI and is consumed by release labeling. |
-| `darwin_arm64` | **Approving with evidence** | Native acceptance, unit, race, Sol3, red-team, and red-team-race tiers passed on Apple silicon in CI run `30688682689`. Linux-only primitives remain explicit fail-closed capabilities. |
+| `darwin_arm64` | **Approving with evidence** | Native acceptance, unit, race, Sol3, red-team, and red-team-race tiers passed on Apple silicon in CI run `30790958624`. Linux-only primitives remain explicit fail-closed capabilities. |
 
 `darwin/amd64` is intentionally not published: GitHub's free macOS runners are Apple-silicon only, so no free native host can ever attest it, and Rosetta 2 runs the `darwin/arm64` archive on Intel Macs.
 

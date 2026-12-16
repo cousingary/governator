@@ -776,3 +776,48 @@ func TestV9Case26ValidatorToolDeclarationChangeChangesIdentity(t *testing.T) {
 		t.Fatal("adding a declared tool did not change the validator toolset identity hash -- a swapped Tools declaration would silently replay a prior approval")
 	}
 }
+
+// A validator types the declared name, so the sealed copy must carry it even
+// when the enrolled file is named differently (python3 -> python3.12).
+func TestSealedToolsForSpecUsesDeclaredName(t *testing.T) {
+	t.Setenv("GOV_TOOLREGISTRY_FILE", filepath.Join(t.TempDir(), "tools.yaml"))
+	self, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "tool-1.2")
+	if err := os.WriteFile(bin, self, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seal := func(name string) (*sealedValidatorTools, error) {
+		if _, err := toolregistry.Enroll(name, bin); err != nil {
+			t.Fatal(err)
+		}
+		reg, err := toolregistry.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sealedToolsForSpec(contracts.ValidatorSpec{Tools: []string{name}}, "success", 0, reg)
+	}
+	st, err := seal("tool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		for _, c := range st.Copies {
+			_ = c.Close()
+		}
+		_ = os.Chmod(st.Path, 0o700)
+		_ = os.RemoveAll(st.Path)
+	}()
+	entries, err := os.ReadDir(st.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "tool" {
+		t.Fatalf("sealed entries = %v, want exactly \"tool\"", entries)
+	}
+	if _, err := seal("../escape"); err == nil || !strings.Contains(err.Error(), "not a plain file name") {
+		t.Fatalf("path-like tool name: err = %v, want rejection", err)
+	}
+}

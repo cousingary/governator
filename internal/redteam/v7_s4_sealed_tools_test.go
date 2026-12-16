@@ -3,6 +3,7 @@
 package redteam
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -38,15 +39,52 @@ func v7S4Copy(t *testing.T, src, dst string) {
 	}
 }
 
+// v7S4HostileMarker is appended to the "hostile" binary; the helper below
+// exits 1 when it finds it at the end of its own executable image.
+var v7S4HostileMarker = []byte("\nGOV-V7-S4-HOSTILE\n")
+
+// init doubles as the enrolled tool: when this test binary is re-executed with
+// GOV_V7_S4_HELPER=1 it prints "sealed-object", or exits 1 if the image it was
+// launched from carries v7S4HostileMarker. It is an init(), not a Test*, so the
+// redteam inventory (redteamgate's exact-manifest accounting) never sees it.
+// The test binary stands in for /bin/echo and /bin/false because on Ubuntu
+// 26.04+ those are multi-call coreutils links that dispatch on argv[0] and
+// cannot run as a copy launched via /proc/self/fd/N.
+func init() {
+	if os.Getenv("GOV_V7_S4_HELPER") != "1" {
+		return
+	}
+	image, err := os.ReadFile("/proc/self/exe")
+	if err != nil || bytes.HasSuffix(image, v7S4HostileMarker) {
+		os.Exit(1)
+	}
+	os.Stdout.WriteString("sealed-object\n")
+	os.Exit(0)
+}
+
 func v7S4ToolSwap(t *testing.T, name string) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("conditional: sealed fd launch requires Linux")
 	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := v7S4SecureDir(t)
 	bin, hostile := filepath.Join(dir, name), filepath.Join(dir, "hostile")
-	v7S4Copy(t, "/bin/echo", bin)
-	v7S4Copy(t, "/bin/false", hostile)
+	v7S4Copy(t, self, bin)
+	v7S4Copy(t, self, hostile)
+	hf, err := os.OpenFile(hostile, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hf.Write(v7S4HostileMarker); err != nil {
+		t.Fatal(err)
+	}
+	if err := hf.Close(); err != nil {
+		t.Fatal(err)
+	}
 	regDir := v7S4SecureDir(t)
 	regFile := filepath.Join(regDir, "tools.yaml")
 	t.Setenv("GOV_TOOLREGISTRY_FILE", regFile)
@@ -65,10 +103,11 @@ func v7S4ToolSwap(t *testing.T, name string) {
 	if err := os.Rename(hostile, bin); err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := h.Command(context.Background(), "sealed-object")
+	cmd, err := h.Command(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	cmd.Env = append(os.Environ(), "GOV_V7_S4_HELPER=1")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("replacement executable ran: %v", err)

@@ -85,7 +85,7 @@ func s7MinisignFixture(t *testing.T) (artifactsDir, checksums, minisig, trustFil
 	}
 	secKey := filepath.Join(work, "sec.key")
 	pub := filepath.Join(work, "pub.key")
-	gen := exec.Command("minisign", "-G", "-W", "-p", pub, "-s", secKey)
+	gen := exec.Command("minisign", minisignGenArgs("-W", "-p", pub, "-s", secKey)...)
 	gen.Stdin = strings.NewReader("")
 	if out, err := gen.CombinedOutput(); err != nil {
 		t.Fatalf("minisign -G: %v\n%s", err, out)

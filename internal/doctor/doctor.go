@@ -68,7 +68,7 @@ func Run() []Check {
 		checkBackendFlags("claude", "claude", []string{}, []string{"--output-format", "--add-dir", "--permission-mode"}),
 		checkCodexFlags(),
 		checkBackendFlags("glm", "glm", []string{}, []string{"--output-format", "--add-dir", "--permission-mode"}),
-		checkBackendFlags("opencode", "opencode", []string{"run"}, []string{"--format", "--dir", "--pure"}),
+		checkBackendFlags("opencode", "opencode", []string{"run"}, []string{"--format", "--standalone"}),
 		checkBackendFlags("pi", "pi", []string{}, []string{"--print", "--mode", "--tools", "--no-session", "--no-extensions", "--no-skills"}),
 	}
 	for _, row := range agents.CapabilityMatrix() {

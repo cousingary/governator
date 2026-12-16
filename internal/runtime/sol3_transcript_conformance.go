@@ -93,6 +93,16 @@ func transcriptIsSessionStart(format string, m map[string]any) bool {
 	return false
 }
 
+func openCodeFinishedText(m map[string]any) bool {
+	if typeName, _ := m["type"].(string); typeName != "text" {
+		return false
+	}
+	part, _ := m["part"].(map[string]any)
+	times, _ := part["time"].(map[string]any)
+	_, ended := times["end"]
+	return ended
+}
+
 func transcriptIsCompletion(format string, m map[string]any) bool {
 	typeName, _ := m["type"].(string)
 	switch format {
@@ -101,7 +111,9 @@ func transcriptIsCompletion(format string, m map[string]any) bool {
 	case agents.TranscriptCodex:
 		return typeName == "turn.completed" || typeName == "result"
 	case agents.TranscriptOpenCode:
-		return typeName == "result"
+		// OpenCode 2 emits no `result` line; a finished assistant text part
+		// (part.time.end set) is the only end-of-run evidence in its stream.
+		return typeName == "result" || openCodeFinishedText(m)
 	case agents.TranscriptPi:
 		return typeName == "result" || typeName == "done"
 	}

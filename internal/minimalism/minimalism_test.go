@@ -50,9 +50,9 @@ func TestPromptAnnotationLiteVsFullVsUltra(t *testing.T) {
 		want     []string
 		wantNots []string
 	}{
-		{mode: "lite", want: []string{"ponytail:"}, wantNots: []string{"1. Skip it", "Ultra mode"}},
-		{mode: "full", want: []string{"1. Skip it", "ponytail:"}, wantNots: []string{"Ultra mode"}},
-		{mode: "ultra", want: []string{"1. Skip it", "ponytail:", "Ultra mode"}},
+		{mode: "lite", want: []string{"shortcut:"}, wantNots: []string{"1. Does it need to exist?", "Ultra mode"}},
+		{mode: "full", want: []string{"1. Does it need to exist?", "shortcut:"}, wantNots: []string{"Ultra mode"}},
+		{mode: "ultra", want: []string{"1. Does it need to exist?", "shortcut:", "Ultra mode"}},
 	}
 	for _, c := range cases {
 		t.Run(c.mode, func(t *testing.T) {

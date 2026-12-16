@@ -1898,7 +1898,7 @@ func transcriptCommand(format string, value map[string]any) string {
 	case agents.TranscriptOpenCode:
 		tool, _ := value["tool"].(string)
 		name, _ := value["name"].(string)
-		if strings.EqualFold(tool, "bash") || strings.EqualFold(name, "bash") {
+		if isOpenCodeShell(tool) || isOpenCodeShell(name) {
 			if command := getCommand(value["input"]); command != "" {
 				return command
 			}
@@ -2074,6 +2074,21 @@ func allowedStartupNotice(format, line string) bool {
 	return format == agents.TranscriptCodex && trimmed == "Reading additional input from stdin..."
 }
 
+// OpenCode 1 called its shell tool "bash"; OpenCode 2 calls it "shell".
+func isOpenCodeShell(tool string) bool {
+	return strings.EqualFold(tool, "bash") || strings.EqualFold(tool, "shell")
+}
+
+// isOpenCodeEventType lists the top-level `run --format json` event types:
+// V1's tool/result/message and V2's step_start/tool_use/step_finish/text.
+func isOpenCodeEventType(typeName string) bool {
+	switch typeName {
+	case "tool", "result", "message", "step_start", "tool_use", "step_finish", "text":
+		return true
+	}
+	return false
+}
+
 func recognizedTranscriptEvent(format string, v any) bool {
 	m, ok := v.(map[string]any)
 	if !ok {
@@ -2097,7 +2112,7 @@ func recognizedTranscriptEvent(format string, v any) bool {
 			return true
 		}
 	case agents.TranscriptOpenCode:
-		if typeName == "tool" || typeName == "result" || typeName == "message" || m["tool"] != nil || m["name"] != nil {
+		if isOpenCodeEventType(typeName) || m["tool"] != nil || m["name"] != nil {
 			return true
 		}
 	case agents.TranscriptPi:
