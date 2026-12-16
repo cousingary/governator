@@ -103,7 +103,8 @@ type Plan struct {
 	// nil: the SelfExeOverride test seam (a real, distinct sealed-copy file,
 	// never process-relative) or a non-Linux os.Executable() result. Never
 	// populated on production Linux -- see selfExeFile.
-	selfExe string
+	selfExe    string
+	selfExeDir string // private copy of SelfExeOverride, removed by Close
 	// selfExeFile is Governator's own running executable, opened in THIS
 	// process before any wrapper is composed (Sol v9 P0-1). /proc/self/exe
 	// unambiguously names Governator here; the defect was ever handing that
@@ -147,6 +148,12 @@ func (p *Plan) Close() error {
 			err = cerr
 		}
 		p.unshareHandle = nil
+	}
+	if p.selfExeDir != "" {
+		if cerr := toolregistry.RemoveReadOnly(p.selfExeDir); cerr != nil && err == nil {
+			err = cerr
+		}
+		p.selfExeDir = ""
 	}
 	return err
 }
@@ -400,7 +407,7 @@ func NewPlanForExecutable(active bool, workspace string, readOnly, allowNetwork,
 	// is the mandatory integration tier's fd-backed substitute for a true
 	// /proc/self/exe read, which can never name the candidate under test
 	// since the calling process is a go test binary, not gov itself.
-	var self string
+	var self, selfDir string
 	var selfFile *os.File
 	var route string
 	switch {
@@ -412,6 +419,15 @@ func NewPlanForExecutable(active bool, workspace string, readOnly, allowNetwork,
 		route = SelfExeRouteFDProcSelfExe
 	default:
 		self, err = selfExePath()
+		// Only an override is a private copy; os.Executable() is the installed gov.
+		if err == nil && SelfExeOverride != "" {
+			selfDir = filepath.Dir(self)
+			defer func() {
+				if closeOnErr {
+					_ = toolregistry.RemoveReadOnly(selfDir)
+				}
+			}()
+		}
 		route = SelfExeRoutePathname
 	}
 	if err != nil {
@@ -449,6 +465,7 @@ func NewPlanForExecutable(active bool, workspace string, readOnly, allowNetwork,
 		ReadRoots:     readRoots,
 		LandlockABI:   abi,
 		selfExe:       self,
+		selfExeDir:    selfDir,
 		selfExeFile:   selfFile,
 		unsharePath:   unshareHandle.Identity.CanonicalPath,
 		unshareHandle: unshareHandle,

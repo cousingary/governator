@@ -255,7 +255,7 @@ func (h *BackendExecutionHandle) Close() error {
 		h.file = nil
 	}
 	if h.closureRoot != "" {
-		if rerr := os.RemoveAll(h.closureRoot); err == nil && rerr != nil {
+		if rerr := toolregistry.RemoveReadOnly(h.closureRoot); err == nil && rerr != nil {
 			err = rerr
 		}
 		h.closureRoot = ""
@@ -370,7 +370,7 @@ func buildFrozenNodeClosure(canonicalEntry string, entryFile *os.File) (root, ha
 	cleanup := true
 	defer func() {
 		if cleanup {
-			_ = os.RemoveAll(dir)
+			_ = toolregistry.RemoveReadOnly(dir)
 		}
 	}()
 

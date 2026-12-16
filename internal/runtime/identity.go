@@ -564,7 +564,7 @@ func sealedValidatorToolsets(c contracts.Contract, registry *toolregistry.Regist
 			_ = cp.Close()
 		}
 		for _, d := range dirs {
-			_ = os.RemoveAll(d)
+			_ = toolregistry.RemoveReadOnly(d)
 		}
 	}
 	defer func() {

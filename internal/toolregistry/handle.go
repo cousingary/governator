@@ -236,7 +236,9 @@ func (s *SealedCopy) Close() error {
 		s.file = nil
 	}
 	if s.ownsDir && s.dir != "" {
-		_ = os.RemoveAll(s.dir)
+		if rerr := RemoveReadOnly(s.dir); err == nil {
+			err = rerr
+		}
 		s.dir = ""
 	}
 	return err
