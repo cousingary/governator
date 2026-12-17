@@ -13,4 +13,4 @@
 # runner, so the documented tag-push workflow could not reproduce the local
 # release pipeline (Sol11 P1-4). Update this ref as part of the same
 # change that bumps the Assayer pin -- never point it at a moving branch.
-ref=a706de5a683d40c572a733dec1050bff36b574db
+ref=7fe3c6c9d8d00cb3cc32d14f1a981febcb7733c2

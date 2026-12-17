@@ -28,7 +28,7 @@ func v14S6Evidence(t *testing.T, commit string) string {
 func TestV14Case324RealAssayerPassVerdictIsHonored(t *testing.T) {
 	requireLinuxSealedExecution(t, "Landlock and sealed Assayer integration execution")
 	candidate, evidence, log := v14S5CandidateAndTier(t, "^TestEvaluateAgainstRealCLIPassAndFail$", "./internal/assay")
-	if res := redteamgate.EvaluateIntegrationWithOptions(log, []string{"TestEvaluateAgainstRealCLIPassAndFail"}, redteamgate.IntegrationOptions{HarnessEvidencePath: evidence, ExpectedGovernorBinarySHA256: v14S5SHA256(t, candidate), ExpectedEvidencePackages: []string{"assay"}, ExpectedAssayerCommit: "a706de5a683d40c572a733dec1050bff36b574db"}); !res.OK {
+	if res := redteamgate.EvaluateIntegrationWithOptions(log, []string{"TestEvaluateAgainstRealCLIPassAndFail"}, redteamgate.IntegrationOptions{HarnessEvidencePath: evidence, ExpectedGovernorBinarySHA256: v14S5SHA256(t, candidate), ExpectedEvidencePackages: []string{"assay"}, ExpectedAssayerCommit: "7fe3c6c9d8d00cb3cc32d14f1a981febcb7733c2"}); !res.OK {
 		t.Fatalf("real Assayer pass/fail bridge was not accepted: %+v", res)
 	}
 }
