@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/cousingary/governator/internal/toolregistry"
 )
 
 // SealReadonlyCopy copies path into a private temp directory and returns the
@@ -22,7 +24,7 @@ func SealReadonlyCopy(path string) (string, func(), error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("seal %s: mkdir temp: %w", path, err)
 	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
+	cleanup := func() { _ = toolregistry.RemoveReadOnly(dir) }
 	sealed := filepath.Join(dir, filepath.Base(path))
 	out, err := os.OpenFile(sealed, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0400)
 	if err != nil {
