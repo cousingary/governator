@@ -339,9 +339,9 @@ func TestV9Case27StructuredValidatorPathContainsOnlyDeclaredTools(t *testing.T) 
 	c := baseContract(root)
 	c.Cleanup = &contracts.Cleanup{
 		Required:   false,
-		Validators: []string{"printf '%s' \"$PATH\" > output/path.txt"},
+		Validators: []string{"printf '%s' \"$PATH\" > output/path.txt; for f in \"$PATH\"/*; do printf '%s\\n' \"${f##*/}\"; done > output/entries.txt"},
 		ValidatorSpecs: []contracts.ValidatorSpec{{
-			Command:    "printf '%s' \"$PATH\" > output/path.txt",
+			Command:    "printf '%s' \"$PATH\" > output/path.txt; for f in \"$PATH\"/*; do printf '%s\\n' \"${f##*/}\"; done > output/entries.txt",
 			Tools:      []string{"true"},
 			WriteRoots: []string{"output"},
 		}},
@@ -374,17 +374,15 @@ func TestV9Case27StructuredValidatorPathContainsOnlyDeclaredTools(t *testing.T) 
 		t.Fatalf("structured validator PATH entry %q is not the sealed per-validator dir (expected a /tmp/gov-validator-cleanup-0-* path)", pathValue)
 	}
 	// The sealed dir's only executable must be the declared tool (true).
-	// Listing the dir from the test process (not the sandboxed one)
-	// proves the dir population itself is correct -- a complementary
-	// property to the in-sandbox PATH check above.
-	entries, lerr := os.ReadDir(pathValue)
+	// Listing the dir from inside the validator proves the dir population
+	// itself is correct -- a complementary property to the PATH check above.
+	// The sealed dir is removed once the validator exits, so the listing is
+	// captured inside the validator (a shell glob) rather than read afterwards.
+	listing, lerr := os.ReadFile(filepath.Join(root, "output", "entries.txt"))
 	if lerr != nil {
-		t.Fatalf("read sealed validator dir %q: %v", pathValue, lerr)
+		t.Fatalf("read sealed validator dir listing: %v", lerr)
 	}
-	var names []string
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
+	names := strings.Fields(string(listing))
 	// The entry carries the declared name even where the canonical file differs
 	// (Ubuntu 26.04: /usr/bin/true -> gnutrue).
 	if len(names) != 1 || names[0] != "true" {
