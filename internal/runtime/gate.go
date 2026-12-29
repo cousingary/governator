@@ -359,10 +359,11 @@ func GateDecide(in GateInput) (decision GateDecision) {
 	// drop) command unconditionally on the interactive plane — stricter than
 	// Python by design, not a parity gap. There is no allow path for these
 	// verbs here.
-	return attachProvenance(GateDecision{
-		Allow: false, Finding: "F3",
-		Reason: class.Verb + " " + class.Resource + " forbidden by authority manifest",
-	})
+	reason := class.Verb + " " + class.Resource + " forbidden by authority manifest"
+	if class.Verb == "delete" && class.Resource == "file" {
+		reason += `. Do not retry or skip it: run to-delete -m "why" PATH... instead (moves it to /mnt/e/downloads/_TO_DELETE for the owner to delete)`
+	}
+	return attachProvenance(GateDecision{Allow: false, Finding: "F3", Reason: reason})
 }
 
 // GateDegradedDecide is the F1 path: the gate cannot fully evaluate (manifest
