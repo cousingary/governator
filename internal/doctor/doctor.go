@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -508,17 +509,42 @@ func checkToolRegistry() Check {
 	if cfg, cerr := config.Load(); cerr == nil && cfg.Graph.Mode != "off" && cfg.Graph.Provider != "" {
 		names = append(names, cfg.Graph.Provider)
 	}
-	var trusted, untrusted []string
+	var trusted, untrusted, stale []string
+	// A package update changes an enrolled tool's hash, so check every
+	// enrolled entry, not only the well-known names.
+	enrolled := map[string]bool{}
+	for _, e := range registry.Entries() {
+		if strings.TrimSpace(e.Path) == "" {
+			continue
+		}
+		enrolled[e.Name] = true
+		if _, terr := registry.Resolve(e.Name, ""); terr != nil {
+			stale = append(stale, e.Name)
+		} else {
+			trusted = append(trusted, e.Name)
+		}
+	}
+	sort.Strings(trusted)
+	sort.Strings(stale)
 	for _, name := range names {
+		if enrolled[name] {
+			continue
+		}
 		if _, terr := registry.Resolve(name, name); terr != nil {
 			untrusted = append(untrusted, name)
 		} else {
 			trusted = append(trusted, name)
 		}
 	}
-	if len(untrusted) > 0 {
+	if len(untrusted) > 0 || len(stale) > 0 {
 		check.Status = StatusWarn
-		check.Detail = fmt.Sprintf("trusted: %s; not currently trusted/resolvable: %s", strings.Join(trusted, ", "), strings.Join(untrusted, ", "))
+		check.Detail = "trusted: " + strings.Join(trusted, ", ")
+		if len(untrusted) > 0 {
+			check.Detail += "; not currently trusted/resolvable: " + strings.Join(untrusted, ", ")
+		}
+		if len(stale) > 0 {
+			check.Detail += "; enrolled but no longer verifying: " + strings.Join(stale, ", ") + " (see `gov tools status`; if the change is a genuine update, run `gov tools rotate <name> <path>`)"
+		}
 		return check
 	}
 	check.Status = StatusOK

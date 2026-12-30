@@ -240,6 +240,33 @@ func TestToolRegistryCheckReportsTrustedGit(t *testing.T) {
 	}
 }
 
+// TestToolRegistryCheckReportsStaleEnrolledTool: a tool outside the well-known
+// names whose file changed after enrollment (e.g. a package update) must warn.
+func TestToolRegistryCheckReportsStaleEnrolledTool(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("GOV_CONFIG", "")
+	t.Setenv("GOV_GRAPH_MODE", "off")
+	t.Setenv("GOV_TOOLREGISTRY_FILE", filepath.Join(t.TempDir(), "tools.yaml"))
+	tool := filepath.Join(t.TempDir(), "extra-tool")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := toolregistry.Enroll("extra-tool", tool); err != nil {
+		t.Fatal(err)
+	}
+	const stale = "no longer verifying: extra-tool"
+	if check := checkToolRegistry(); strings.Contains(check.Detail, stale) || !strings.Contains(check.Detail, "trusted: extra-tool") {
+		t.Fatalf("unchanged tool should be trusted: %+v", check)
+	}
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\n# updated\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	check := checkToolRegistry()
+	if check.Status != StatusWarn || !strings.Contains(check.Detail, stale) || !strings.Contains(check.Detail, "gov tools rotate") {
+		t.Fatalf("check = %+v, want a warning naming extra-tool and the fix", check)
+	}
+}
+
 // TestToolRegistryCheckWarnsOnUnregisteredGraphProvider proves the check
 // surfaces an operator-configured-but-unregistered tool as a WARN (not a
 // silent pass) — the same "outside the trust model" state report attack 9
