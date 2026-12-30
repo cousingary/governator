@@ -367,7 +367,7 @@ func TestGateCheckDialectRoundTrip(t *testing.T) {
 			if decision.Allow != tc.allow || decision.Finding == "" {
 				t.Fatalf("decision=%+v", decision)
 			}
-			if !tc.allow && !strings.Contains(decision.Reason, "forbidden") {
+			if !tc.allow && (!strings.Contains(decision.Reason, "forbidden") || !strings.Contains(decision.Reason, "to-delete")) {
 				t.Fatalf("deny reason=%q", decision.Reason)
 			}
 		})
