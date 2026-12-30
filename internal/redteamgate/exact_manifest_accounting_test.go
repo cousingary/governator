@@ -198,7 +198,7 @@ func s9cDiscoverRedteamInventory(t *testing.T, repoRoot string) []string {
 			}
 			for _, decl := range file.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Test") {
+				if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Test") || s9cIsTestMain(fn) {
 					continue
 				}
 				seen[fn.Name.Name] = true
@@ -222,4 +222,34 @@ func s9cHasRedteamBuildConstraint(content string) bool {
 		}
 	}
 	return false
+}
+
+// s9cIsTestMain reports whether fn is package setup, TestMain(*testing.M), which is
+// not a test. TestMain(*testing.T) is an ordinary test and must stay listed.
+func s9cIsTestMain(fn *ast.FuncDecl) bool {
+	if fn.Name.Name != "TestMain" || len(fn.Type.Params.List) != 1 {
+		return false
+	}
+	star, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := star.X.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "M"
+}
+
+func TestS9cIsTestMainExcludesOnlyPackageSetup(t *testing.T) {
+	for src, want := range map[string]bool{
+		"func TestMain(m *testing.M) {}":  true,
+		"func TestMain(t *testing.T) {}":  false,
+		"func TestOther(m *testing.M) {}": false,
+	} {
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\n"+src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s9cIsTestMain(file.Decls[0].(*ast.FuncDecl)); got != want {
+			t.Errorf("%s: got %v, want %v", src, got, want)
+		}
+	}
 }
